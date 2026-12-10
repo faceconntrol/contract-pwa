@@ -9,10 +9,13 @@ const emit = defineEmits<{
 const busy = ref(false)
 const message = ref('')
 const error = ref('')
-const inputRef = ref<HTMLInputElement | null>(null)
+const cameraRef = ref<HTMLInputElement | null>(null)
+const galleryRef = ref<HTMLInputElement | null>(null)
 
-function openPicker(): void {
-  inputRef.value?.click()
+function openInput(input: HTMLInputElement | null): void {
+  if (!input || busy.value) return
+  input.value = ''
+  input.click()
 }
 
 async function onFilesSelected(event: Event): Promise<void> {
@@ -28,7 +31,7 @@ async function onFilesSelected(event: Event): Promise<void> {
     const { recognizeStsImages } = await import('@/features/shared/lib/recognize-sts')
     const fields = await recognizeStsImages(files)
     if (!hasStsData(fields)) {
-      error.value = 'Не удалось прочитать СТС. Снимите бланк ближе, без бликов, и повторите.'
+      error.value = 'Не удалось прочитать СТС. Возьмите фото ближе, без бликов, и повторите.'
       return
     }
     emit('recognized', fields)
@@ -43,11 +46,24 @@ async function onFilesSelected(event: Event): Promise<void> {
 
 <template>
   <div class="sts-scan">
-    <button type="button" class="ghost" :disabled="busy" @click="openPicker">
-      {{ busy ? 'Распознаю СТС…' : 'Сканировать СТС' }}
-    </button>
+    <div class="sts-actions">
+      <button type="button" class="ghost" :disabled="busy" @click="openInput(cameraRef)">
+        {{ busy ? 'Распознаю СТС…' : 'Сфотографировать' }}
+      </button>
+      <button type="button" class="ghost" :disabled="busy" @click="openInput(galleryRef)">
+        {{ busy ? 'Распознаю СТС…' : 'Загрузить фото' }}
+      </button>
+    </div>
     <input
-      ref="inputRef"
+      ref="cameraRef"
+      class="sts-file"
+      type="file"
+      accept="image/*"
+      capture="environment"
+      @change="onFilesSelected"
+    />
+    <input
+      ref="galleryRef"
       class="sts-file"
       type="file"
       accept="image/*"
@@ -55,7 +71,7 @@ async function onFilesSelected(event: Event): Promise<void> {
       @change="onFilesSelected"
     />
     <span class="hint">
-      Фото лицевой стороны. Для собственника и номера свидетельства добавьте оборот. Снимок на сервер не отправляется.
+      Лицевая сторона. Для собственника и номера свидетельства добавьте оборот. Можно снять камерой или выбрать готовое фото. Снимок на сервер не отправляется.
     </span>
     <p v-if="message" class="hint ok">{{ message }}</p>
     <p v-if="error" class="banner error">{{ error }}</p>
@@ -68,6 +84,18 @@ async function onFilesSelected(event: Event): Promise<void> {
   gap: 6px;
   min-width: 0;
   margin-bottom: 12px;
+}
+
+.sts-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sts-actions button {
+  flex: 1 1 10rem;
+  min-width: 0;
 }
 
 .sts-file {
