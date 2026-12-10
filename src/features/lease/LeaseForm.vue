@@ -149,6 +149,18 @@ function applySts(fields: StsFields): void {
   }
 }
 
+function historySelection(type: LandlordType): string {
+  const group = landlordHistoryGroups.value[type]
+  return group.some((entry) => entry.id === selectedHistoryId.value) ? selectedHistoryId.value : ''
+}
+
+function onHistoryChange(event: Event): void {
+  const target = event.target
+  if (!(target instanceof HTMLSelectElement)) return
+  selectedHistoryId.value = target.value
+  applyHistoryEntry()
+}
+
 function applyHistoryEntry(): void {
   const entry = landlordHistory.value.find((item) => item.id === selectedHistoryId.value)
   if (!entry) return
@@ -271,23 +283,28 @@ async function clearForm(): Promise<void> {
           Юрлицо (ЮЛ)
         </button>
       </div>
-      <label v-if="landlordHistory.length > 0" class="wide history-pick">
-        Ранее использованные
-        <select v-model="selectedHistoryId" @change="applyHistoryEntry">
-          <option value="">— выбрать арендодателя —</option>
-          <optgroup v-if="landlordHistoryGroups.fl.length > 0" label="Физлица">
+      <div v-if="landlordHistory.length > 0" class="history-list">
+        <span>Ранее использованные</span>
+        <label v-if="landlordHistoryGroups.fl.length > 0">
+          Физлица
+          <select :value="historySelection('fl')" @change="onHistoryChange">
+            <option value="">— выбрать —</option>
             <option v-for="entry in landlordHistoryGroups.fl" :key="entry.id" :value="entry.id">
               {{ entry.label }}
             </option>
-          </optgroup>
-          <optgroup v-if="landlordHistoryGroups.ul.length > 0" label="Юрлица">
+          </select>
+        </label>
+        <label v-if="landlordHistoryGroups.ul.length > 0">
+          Юрлица
+          <select :value="historySelection('ul')" @change="onHistoryChange">
+            <option value="">— выбрать —</option>
             <option v-for="entry in landlordHistoryGroups.ul" :key="entry.id" :value="entry.id">
               {{ entry.label }}
             </option>
-          </optgroup>
-        </select>
-        <span class="hint">Подставит ФИО/реквизиты из прошлого договора</span>
-      </label>
+          </select>
+        </label>
+        <span class="hint">Подставит ФИО или реквизиты из прошлого договора</span>
+      </div>
     </section>
 
     <section class="card">
@@ -487,8 +504,12 @@ async function clearForm(): Promise<void> {
   grid-column: 1 / -1;
 }
 
-.history-pick {
+.history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
   margin-top: 12px;
+  min-width: 0;
 }
 
 .stamp-preview {

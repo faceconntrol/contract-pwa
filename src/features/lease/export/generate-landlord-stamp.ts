@@ -1,5 +1,6 @@
 import { asTrimmedString } from '@/features/shared/lib/string'
 import type { LeaseFormState } from '../types'
+import { stampPlace } from './stamp-place'
 
 /** Квадрат исходника: при печати ~42 мм остаётся резким. */
 const STAMP_SIZE = 1080
@@ -12,9 +13,6 @@ const INK = {
 }
 
 const STAMP_FONT = '"Times New Roman", Times, "Liberation Serif", serif'
-
-/** Договоры этого приложения всегда по Москве. */
-const STAMP_CITY = 'Г. МОСКВА'
 
 /** Граница после аббревиатуры. `\b` в JS не видит кириллицу, поэтому ООО не отрезалось. */
 function abbrAtStart(abbr: string): RegExp {
@@ -41,6 +39,7 @@ export interface LandlordStampInput {
   companyName: string
   companyInn: string
   companyOgrn: string
+  companyAddress: string
 }
 
 /** Круглая печать арендодателя: двойной обод, дуги, центр. Лёгкий наклон как у ручного оттиска. */
@@ -54,8 +53,9 @@ export function generateLandlordStampDataUrl(input: LandlordStampInput): string 
   const ctx = canvas.getContext('2d')
   if (!ctx) return null
 
+  const place = stampPlace(input.companyInn, input.companyAddress)
   const seed = hashSeed(
-    `${input.landlordType}|${prepared.arcText}|${prepared.centerName}|${prepared.ogrn}|${prepared.inn}`,
+    `${input.landlordType}|${prepared.arcText}|${prepared.centerName}|${prepared.ogrn}|${prepared.inn}|${place}`,
   )
   const rnd = mulberry32(seed)
   const geometry = stampGeometry()
@@ -70,7 +70,7 @@ export function generateLandlordStampDataUrl(input: LandlordStampInput): string 
   drawRings(ctx, geometry)
   drawSeparatorStars(ctx, geometry)
   drawArcText(ctx, prepared.arcText, geometry, 'over', 2.55)
-  drawArcText(ctx, STAMP_CITY, geometry, 'under', 1.35)
+  drawArcText(ctx, place, geometry, 'under', 1.35)
   drawCenterBlock(ctx, prepared, geometry)
 
   ctx.restore()
@@ -109,6 +109,7 @@ export function stampInputFromLeaseForm(form: LeaseFormState): LandlordStampInpu
     companyName: asTrimmedString(form.companyName),
     companyInn: asTrimmedString(form.companyInn),
     companyOgrn: asTrimmedString(form.companyOgrn),
+    companyAddress: asTrimmedString(form.companyAddress),
   }
 }
 

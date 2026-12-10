@@ -1,5 +1,5 @@
 /** Предустановленные типы двигателя — можно выбрать из списка или ввести свой. */
-export const ENGINE_TYPES = ['бензин', 'дизель', 'гибрид'] as const
+export const ENGINE_TYPES = ['БЕНЗИН', 'ДИЗЕЛЬ', 'ГИБРИД'] as const
 
 export type EngineTypePreset = (typeof ENGINE_TYPES)[number]
 

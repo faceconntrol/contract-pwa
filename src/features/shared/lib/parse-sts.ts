@@ -1,3 +1,5 @@
+import type { EngineTypePreset } from '../constants/engine-types'
+
 /** Поля свидетельства о регистрации ТС, которые удаётся прочитать с бланка. */
 export interface StsFields {
   plate: string
@@ -115,12 +117,9 @@ export function parseStsText(raw: string): StsFields {
   const { make, model } = readMakeAndModel(lines)
   fields.makeModel = mapMakeModel(make, model)
 
-  const numbers = findDocumentNumbers(text)
-  const ptsIndex = text.search(/паспорт\s+тс/i)
-  const pts = pickNearest(numbers, ptsIndex)
-  const sts = numbers.find((item) => item.value !== pts)
-  fields.pts = pts
-  fields.sts = sts?.value ?? ''
+  const documents = readDocumentNumbers(text)
+  fields.pts = documents.pts
+  fields.sts = documents.sts
 
   const owner = extractOwner(lines)
   fields.ownerName = owner.name
@@ -130,43 +129,80 @@ export function parseStsText(raw: string): StsFields {
 }
 
 function findPlate(text: string): string {
-  // В буквенных местах OCR часто читает «О» как ноль: М3720Е178.
+  // В буквенных местах OCR читает «О» как ноль и «В» как восьмёрку: М3720Е178, C9848C199.
   const match = text
     .toUpperCase()
-    .match(/[A-ZА-Я0]\s*\d{3}\s*[A-ZА-Я0]{2}\s*\d{2,3}/)
+    .match(/[A-ZА-Я08]\s*\d{3}\s*[A-ZА-Я08]{2}\s*\d{2,3}/)
   if (!match) return ''
   return normalizePlateToken(match[0])
 }
 
 function normalizePlateToken(raw: string): string {
-  const compact = raw.toUpperCase().replace(/[^0-9A-ZА-Я]/g, '')
-  const mapped = [...compact].map((char) => LATIN_TO_CYR[char] ?? char).join('')
-  const match = mapped.match(
-    new RegExp(`^([${PLATE_LETTERS}0])(\\d{3})([${PLATE_LETTERS}0]{2})(\\d{2,3})$`),
+  const compact = [...raw.toUpperCase().replace(/[^0-9A-ZА-Я]/g, '')].map(
+    (char) => LATIN_TO_CYR[char] ?? char,
   )
-  if (!match) return ''
-  const letter = (value: string) => value.replaceAll('0', 'О')
-  return `${letter(match[1] ?? '')}${match[2] ?? ''}${letter(match[3] ?? '')} ${match[4] ?? ''}`
+  if (compact.length !== 8 && compact.length !== 9) return ''
+  const letter = plateLetter
+  const first = letter(compact[0] ?? '')
+  const digits = compact.slice(1, 4).join('')
+  const pair = `${letter(compact[4] ?? '')}${letter(compact[5] ?? '')}`
+  const region = compact.slice(6).join('')
+  if (!PLATE_LETTERS.includes(first) || !/^\d{3}$/.test(digits)) return ''
+  if (![...pair].every((char) => PLATE_LETTERS.includes(char))) return ''
+  if (!/^\d{2,3}$/.test(region)) return ''
+  return `${first}${digits}${pair} ${region}`
+}
+
+const VIN_LOOKALIKE: Record<string, string> = {
+  А: 'A',
+  В: 'B',
+  Е: 'E',
+  К: 'K',
+  М: 'M',
+  Н: 'H',
+  О: 'O',
+  Р: 'P',
+  С: 'C',
+  Т: 'T',
+  У: 'Y',
+  Х: 'X',
+}
+
+function plateLetter(char: string): string {
+  if (char === '0') return 'О'
+  if (char === '8') return 'В'
+  return char
 }
 
 function findVin(text: string): string {
-  const lines = text.split(/\r?\n/)
-  const labeledIndex = lines.findIndex((line) => /vin|идентификационн/i.test(line))
-  // VIN берём только рядом с подписью. Иначе «ОТСУТСТВУЕТ» и шум склеиваются в чужой номер.
-  if (labeledIndex < 0) return ''
-  const window = lines.slice(labeledIndex, labeledIndex + 3).join(' ')
-  return vinInFragment(window.replace(/\bvin\b/gi, ' '))
-}
-
-/** Ищем VIN только в коротком фрагменте, чтобы номер не склеивался с ГРЗ. */
-function vinInFragment(fragment: string): string {
-  const compact = fragment.toUpperCase().replace(/[^A-Z0-9]/g, '')
-  if (compact.length < 17 || compact.length > 24) return ''
-  for (let index = 0; index + 17 <= compact.length; index += 1) {
-    const candidate = fixVin(compact.slice(index, index + 17))
-    if (isVin(candidate)) return candidate
+  const lines = text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index] ?? ''
+    // Номер кузова часто совпадает с VIN, а «шасси №» на пустом бланке склеивается в чужой код.
+    if (isChassisLine(line) || isChassisLine(lines[index - 1] ?? '')) continue
+    const vin = vinToken(line)
+    if (vin) return vin
   }
   return ''
+}
+
+function isChassisLine(line: string): boolean {
+  return /шасси|кузов|рама/i.test(line)
+}
+
+/** Берём VIN только если строка сама им является. Окно из нескольких строк склеивает марку. */
+function vinToken(line: string): string {
+  let compact = ''
+  for (const char of line.toUpperCase()) {
+    const mapped = VIN_LOOKALIKE[char] ?? char
+    if (/[A-Z0-9]/.test(mapped)) compact += mapped
+  }
+  compact = fixVin(compact).replace(/^VIN/, '')
+  if (compact.length !== 17 || !isVin(compact)) return ''
+  return compact
 }
 
 function fixVin(value: string): string {
@@ -178,7 +214,8 @@ function isVin(value: string): boolean {
 }
 
 function findYear(text: string): string {
-  const match = text.match(/(?:^|[^\d])((?:19|20)\d{2})(?:[^\d]|$)/)
+  // OCR иногда приклеивает ноль: «02021».
+  const match = text.match(/(?:^|\D)0?((?:19|20)\d{2})(?!\d)/)
   return match?.[1] ?? ''
 }
 
@@ -195,11 +232,15 @@ function normalizeColor(value: string): string {
 
 function findEngineType(text: string): string {
   const lower = text.toLocaleLowerCase('ru')
-  if (lower.includes('гибрид')) return 'гибрид'
-  if (lower.includes('дизел')) return 'дизель'
-  if (lower.includes('бензин')) return 'бензин'
-  if (lower.includes('электр')) return 'электрический'
+  if (lower.includes('гибрид')) return enginePreset('ГИБРИД')
+  if (lower.includes('дизел')) return enginePreset('ДИЗЕЛЬ')
+  if (lower.includes('бензин')) return enginePreset('БЕНЗИН')
+  if (lower.includes('электр')) return 'ЭЛЕКТРИЧЕСКИЙ'
   return ''
+}
+
+function enginePreset(value: EngineTypePreset): EngineTypePreset {
+  return value
 }
 
 function findSeats(text: string): string {
@@ -213,7 +254,7 @@ function findSeats(text: string): string {
 function readMakeAndModel(lines: string[]): { make: string; model: string } {
   const model = usefulToken(cleanToken(valueAfter(lines, /^модель(?:\s|$)/i)))
   for (let index = 0; index < lines.length; index += 1) {
-    const line = lines[index] ?? ''
+    const line = (lines[index] ?? '').replace(/^[^0-9a-zа-яё]+/i, '')
     if (!/^марка(?:\s|,|$)/i.test(line)) continue
     let rest = line.replace(/^марка\s*(?:,\s*модель)?/i, '').replace(/^[\s:.\-–]+/, '').trim()
     if (!rest || isLabelLine(rest)) {
@@ -255,39 +296,23 @@ function mapMakeModel(make: string, model: string): string {
     .join(' ')
 }
 
-interface DocumentNumber {
-  value: string
-  index: number
-}
-
-function findDocumentNumbers(text: string): DocumentNumber[] {
-  const found: DocumentNumber[] = []
-  const digitPattern = /(?<!\d)(\d{2})\s*(\d{2})\s*(?:№|N|NO|#)?\s*(\d{6})(?!\d)/gi
-  const seriesPattern = /(?<!\d)(\d{2})\s*([A-ZА-Я]{2})\s*(?:№|N|NO|#)?\s*(\d{6})(?!\d)/gi
-  for (const match of text.matchAll(digitPattern)) {
-    found.push({
-      value: `${match[1]} ${match[2]} ${match[3]}`,
-      index: match.index ?? 0,
-    })
+/**
+ * Красный номер внизу бланка — это СТС (`99 58 519660`).
+ * Серия с буквами — бумажный ПТС. Сплошные 15 цифр электронного ПТС сюда не входят.
+ */
+function readDocumentNumbers(text: string): { sts: string; pts: string } {
+  const stsMatches = [
+    ...text.matchAll(/(?<!\d)(\d{2})\s+(\d{2})\s+(?:№\s*)?(\d{6})(?!\d)/gi),
+  ]
+  const lastSts = stsMatches[stsMatches.length - 1]
+  const series = [
+    ...text.matchAll(/(?<!\d)(\d{2})\s*([A-ZА-Я]{2})\s*(?:№|N|NO|#)?\s*(\d{6})(?!\d)/gi),
+  ][0]
+  const letters = [...(series?.[2] ?? '')].map((char) => LATIN_TO_CYR[char] ?? char).join('')
+  return {
+    sts: lastSts ? `${lastSts[1]} ${lastSts[2]} ${lastSts[3]}` : '',
+    pts: series ? `${series[1]} ${letters} ${series[3]}` : '',
   }
-  for (const match of text.matchAll(seriesPattern)) {
-    const letters = [...(match[2] ?? '')]
-      .map((char) => LATIN_TO_CYR[char] ?? char)
-      .join('')
-    found.push({
-      value: `${match[1]} ${letters} ${match[3]}`,
-      index: match.index ?? 0,
-    })
-  }
-  return found
-}
-
-function pickNearest(numbers: DocumentNumber[], anchor: number): string {
-  if (anchor < 0 || numbers.length === 0) return ''
-  const after = numbers
-    .filter((item) => item.index >= anchor)
-    .sort((a, b) => a.index - b.index)[0]
-  return after?.value ?? ''
 }
 
 function extractOwner(lines: string[]): { name: string; address: string } {
