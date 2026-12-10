@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { RouterLink, RouterView } from 'vue-router'
+import EngineTypeDatalist from '@/features/shared/ui/EngineTypeDatalist.vue'
 import VehicleMakeModelDatalist from '@/features/shared/ui/VehicleMakeModelDatalist.vue'
 
 const online = ref(typeof navigator !== 'undefined' ? navigator.onLine : true)
@@ -84,6 +85,7 @@ onUnmounted(() => {
       <RouterView />
     </main>
     <VehicleMakeModelDatalist />
+    <EngineTypeDatalist />
   </div>
 </template>
 

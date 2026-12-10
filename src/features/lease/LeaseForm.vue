@@ -16,6 +16,7 @@ import { normalizePlate, plateForFilename } from '@/features/shared/lib/plate'
 import { fileToStampDataUrl } from '@/features/shared/lib/stamp-image'
 import { asTrimmedString } from '@/features/shared/lib/string'
 import { TENANT } from '@/features/shared/constants/tenant'
+import EngineTypeInput from '@/features/shared/ui/EngineTypeInput.vue'
 import VehicleMakeModelInput from '@/features/shared/ui/VehicleMakeModelInput.vue'
 import StsScanButton from '@/features/shared/ui/StsScanButton.vue'
 import type { StsFields } from '@/features/shared/lib/parse-sts'
@@ -404,7 +405,8 @@ async function clearForm(): Promise<void> {
         </label>
         <label>
           Тип двигателя
-          <input v-model="form.engineType" type="text" />
+          <EngineTypeInput v-model="form.engineType" />
+          <span class="hint">Можно выбрать из списка или ввести свой</span>
         </label>
         <label>
           СТС
