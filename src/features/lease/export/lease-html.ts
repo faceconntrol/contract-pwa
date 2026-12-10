@@ -92,15 +92,16 @@ export function buildLeaseHtml(model: LeaseDocumentModel): string {
     margin: 0;
     white-space: nowrap;
   }
+  /* Оттиск под буквами: белый фон файла не закрашивает фамилию. */
   .sign-line .stamp-over {
     position: absolute;
-    left: 32px;
-    bottom: -20px;
-    width: 108px;
-    height: 108px;
+    left: 22px;
+    bottom: -18px;
+    width: 152px;
+    height: 152px;
     object-fit: contain;
-    opacity: 0.9;
-    z-index: 2;
+    opacity: 0.94;
+    z-index: 0;
     pointer-events: none;
   }
 </style>
@@ -209,12 +210,12 @@ export function buildLeaseHtml(model: LeaseDocumentModel): string {
     <tr class="sign-row pdf-keep-together">
       <td>
         <div class="sign-line">
-          <p class="sign-text">Подпись ___________ (_${esc(model.landlordSignName)}_)</p>
           ${
             model.landlordStampDataUrl
               ? `<img class="stamp-over" src="${model.landlordStampDataUrl}" alt="Печать арендодателя" />`
               : ''
           }
+          <p class="sign-text">Подпись ___________ (_${esc(model.landlordSignName)}_)</p>
         </div>
       </td>
       <td>

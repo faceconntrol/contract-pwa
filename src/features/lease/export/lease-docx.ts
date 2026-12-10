@@ -2,7 +2,6 @@ import {
   AlignmentType,
   BorderStyle,
   Document,
-  HorizontalPositionAlign,
   HorizontalPositionRelativeFrom,
   ImageRun,
   Packer,
@@ -14,7 +13,6 @@ import {
   TextRun,
   TextWrappingType,
   VerticalAlignTable,
-  VerticalPositionAlign,
   VerticalPositionRelativeFrom,
   WidthType,
 } from 'docx'
@@ -37,6 +35,9 @@ const NO_BORDERS = {
 const PAGE_MARGIN_DXA = 900
 /** Ширина области текста A4: 11906 − 2×900. */
 const CONTENT_WIDTH_DXA = 11906 - PAGE_MARGIN_DXA * 2
+/** Диаметр оттиска в DOCX: 158 px при 96 dpi ≈ 42 мм, как у обычной круглой печати. */
+const STAMP_DIAMETER_PX = 158
+const EMU_PER_PX = 9525
 
 function p(text: string, options?: { bold?: boolean; center?: boolean }): Paragraph {
   return new Paragraph({
@@ -261,12 +262,17 @@ async function buildLandlordSignParagraph(
   if (stampDataUrl) {
     const stamp = await dataUrlToStampBinary(stampDataUrl)
     if (stamp) {
-      const maxEdge = 100
-      const scale = Math.min(1, maxEdge / Math.max(stamp.width, stamp.height))
+      const scale = Math.min(
+        1,
+        STAMP_DIAMETER_PX / Math.max(stamp.width, stamp.height),
+      )
       const width = Math.max(1, Math.round(stamp.width * scale))
       const height = Math.max(1, Math.round(stamp.height * scale))
+      // Якорь стоит в конце строки. Сдвигаем оттиск влево, на росчерк и фамилию.
+      const horizontal = Math.round(-width * 0.78 * EMU_PER_PX)
+      const vertical = Math.round(-height * 0.42 * EMU_PER_PX)
 
-      // Печать поверх строки подписи — floating, текст остаётся на той же линии
+      // Под текстом: белый фон не закрывает фамилию, строка не съезжает.
       children.push(
         new ImageRun({
           data: stamp.bytes,
@@ -275,17 +281,17 @@ async function buildLandlordSignParagraph(
           floating: {
             horizontalPosition: {
               relative: HorizontalPositionRelativeFrom.CHARACTER,
-              align: HorizontalPositionAlign.CENTER,
+              offset: horizontal,
             },
             verticalPosition: {
               relative: VerticalPositionRelativeFrom.LINE,
-              align: VerticalPositionAlign.CENTER,
+              offset: vertical,
             },
             allowOverlap: true,
-            behindDocument: false,
+            behindDocument: true,
             layoutInCell: true,
             wrap: { type: TextWrappingType.NONE },
-            zIndex: 20,
+            zIndex: 1,
           },
         }),
       )

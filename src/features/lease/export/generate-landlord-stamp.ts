@@ -1,61 +1,39 @@
 import { asTrimmedString } from '@/features/shared/lib/string'
 import type { LeaseFormState } from '../types'
 
-const STAMP_SIZE = 640
+/** Квадрат исходника: при печати ~42 мм остаётся резким. */
+const STAMP_SIZE = 1080
 
-/** Оттенок синей штемпельной краски. */
+/** Синяя штемпельная краска, ближе к живому оттиску, чем к векторной заливке. */
 const INK = {
-  r: 28,
-  g: 72,
+  r: 18,
+  g: 58,
   b: 168,
+}
+
+const STAMP_FONT = '"Times New Roman", Times, "Liberation Serif", serif'
+
+/** Договоры этого приложения всегда по Москве. */
+const STAMP_CITY = 'Г. МОСКВА'
+
+/** Граница после аббревиатуры. `\b` в JS не видит кириллицу, поэтому ООО не отрезалось. */
+function abbrAtStart(abbr: string): RegExp {
+  return new RegExp(`^\\s*${abbr}(?=\\s|$|["«„])`, 'i')
 }
 
 /** Расшифровки организационно-правовых форм для текста по кругу. */
 const LEGAL_FORM_EXPANSIONS: Array<{ pattern: RegExp; full: string }> = [
-  {
-    pattern: /^\s*ООО\b/i,
-    full: 'ОБЩЕСТВО С ОГРАНИЧЕННОЙ ОТВЕТСТВЕННОСТЬЮ',
-  },
-  {
-    pattern: /^\s*ПАО\b/i,
-    full: 'ПУБЛИЧНОЕ АКЦИОНЕРНОЕ ОБЩЕСТВО',
-  },
-  {
-    pattern: /^\s*НАО\b/i,
-    full: 'НЕПУБЛИЧНОЕ АКЦИОНЕРНОЕ ОБЩЕСТВО',
-  },
-  {
-    pattern: /^\s*АО\b/i,
-    full: 'АКЦИОНЕРНОЕ ОБЩЕСТВО',
-  },
-  {
-    pattern: /^\s*ЗАО\b/i,
-    full: 'ЗАКРЫТОЕ АКЦИОНЕРНОЕ ОБЩЕСТВО',
-  },
-  {
-    pattern: /^\s*ОАО\b/i,
-    full: 'ОТКРЫТОЕ АКЦИОНЕРНОЕ ОБЩЕСТВО',
-  },
-  {
-    pattern: /^\s*ИП\b/i,
-    full: 'ИНДИВИДУАЛЬНЫЙ ПРЕДПРИНИМАТЕЛЬ',
-  },
-  {
-    pattern: /^\s*ГУП\b/i,
-    full: 'ГОСУДАРСТВЕННОЕ УНИТАРНОЕ ПРЕДПРИЯТИЕ',
-  },
-  {
-    pattern: /^\s*МУП\b/i,
-    full: 'МУНИЦИПАЛЬНОЕ УНИТАРНОЕ ПРЕДПРИЯТИЕ',
-  },
-  {
-    pattern: /^\s*ПК\b/i,
-    full: 'ПРОИЗВОДСТВЕННЫЙ КООПЕРАТИВ',
-  },
-  {
-    pattern: /^\s*НКО\b/i,
-    full: 'НЕКОММЕРЧЕСКАЯ ОРГАНИЗАЦИЯ',
-  },
+  { pattern: abbrAtStart('ООО'), full: 'ОБЩЕСТВО С ОГРАНИЧЕННОЙ ОТВЕТСТВЕННОСТЬЮ' },
+  { pattern: abbrAtStart('ПАО'), full: 'ПУБЛИЧНОЕ АКЦИОНЕРНОЕ ОБЩЕСТВО' },
+  { pattern: abbrAtStart('НАО'), full: 'НЕПУБЛИЧНОЕ АКЦИОНЕРНОЕ ОБЩЕСТВО' },
+  { pattern: abbrAtStart('ЗАО'), full: 'ЗАКРЫТОЕ АКЦИОНЕРНОЕ ОБЩЕСТВО' },
+  { pattern: abbrAtStart('ОАО'), full: 'ОТКРЫТОЕ АКЦИОНЕРНОЕ ОБЩЕСТВО' },
+  { pattern: abbrAtStart('АО'), full: 'АКЦИОНЕРНОЕ ОБЩЕСТВО' },
+  { pattern: abbrAtStart('ИП'), full: 'ИНДИВИДУАЛЬНЫЙ ПРЕДПРИНИМАТЕЛЬ' },
+  { pattern: abbrAtStart('ГУП'), full: 'ГОСУДАРСТВЕННОЕ УНИТАРНОЕ ПРЕДПРИЯТИЕ' },
+  { pattern: abbrAtStart('МУП'), full: 'МУНИЦИПАЛЬНОЕ УНИТАРНОЕ ПРЕДПРИЯТИЕ' },
+  { pattern: abbrAtStart('ПК'), full: 'ПРОИЗВОДСТВЕННЫЙ КООПЕРАТИВ' },
+  { pattern: abbrAtStart('НКО'), full: 'НЕКОММЕРЧЕСКАЯ ОРГАНИЗАЦИЯ' },
 ]
 
 export interface LandlordStampInput {
@@ -65,7 +43,7 @@ export interface LandlordStampInput {
   companyOgrn: string
 }
 
-/** Круглая «живая» печать арендодателя (синяя, с текстурой чернил). */
+/** Круглая печать арендодателя: двойной обод, дуги, центр. Лёгкий наклон как у ручного оттиска. */
 export function generateLandlordStampDataUrl(input: LandlordStampInput): string | null {
   const prepared = prepareStampText(input)
   if (!prepared) return null
@@ -80,35 +58,49 @@ export function generateLandlordStampDataUrl(input: LandlordStampInput): string 
     `${input.landlordType}|${prepared.arcText}|${prepared.centerName}|${prepared.ogrn}|${prepared.inn}`,
   )
   const rnd = mulberry32(seed)
+  const geometry = stampGeometry()
 
   ctx.clearRect(0, 0, STAMP_SIZE, STAMP_SIZE)
-
-  const tilt = (rnd() - 0.5) * 0.08
   ctx.save()
-  ctx.translate(STAMP_SIZE / 2, STAMP_SIZE / 2)
-  ctx.rotate(tilt)
-  ctx.translate(-STAMP_SIZE / 2, -STAMP_SIZE / 2)
+  ctx.translate(geometry.cx, geometry.cy)
+  ctx.rotate((rnd() - 0.5) * 0.07)
+  ctx.scale(1, 0.992)
+  ctx.translate(-geometry.cx, -geometry.cy)
 
-  const cx = STAMP_SIZE / 2 + (rnd() - 0.5) * 6
-  const cy = STAMP_SIZE / 2 + (rnd() - 0.5) * 6
-  const outerR = STAMP_SIZE * (0.445 + rnd() * 0.012)
-  const midR = outerR * 0.88
-  const innerR = outerR * 0.62
-
-  strokeWobblyCircle(ctx, cx, cy, outerR, 7 + rnd() * 2, rnd, 0.9)
-  strokeWobblyCircle(ctx, cx, cy, midR, 2.2 + rnd(), rnd, 0.55)
-  strokeWobblyCircle(ctx, cx, cy, innerR, 3.5 + rnd(), rnd, 0.75)
-
-  // Полная расшифровка формы — по всему кругу (верх + низ)
-  drawCircleLegend(ctx, prepared.arcText, cx, cy, outerR * 0.78, rnd)
-
-  // Центр: ОГРН → название → ИНН
-  drawCenterBlock(ctx, prepared, cx, cy, innerR, rnd)
+  drawRings(ctx, geometry)
+  drawSeparatorStars(ctx, geometry)
+  drawArcText(ctx, prepared.arcText, geometry, 'over', 2.55)
+  drawArcText(ctx, STAMP_CITY, geometry, 'under', 1.35)
+  drawCenterBlock(ctx, prepared, geometry)
 
   ctx.restore()
   applyInkTexture(ctx, rnd)
-
   return canvas.toDataURL('image/png')
+}
+
+interface StampGeometry {
+  cx: number
+  cy: number
+  outerR: number
+  outerWidth: number
+  twinR: number
+  twinWidth: number
+  innerR: number
+  innerWidth: number
+  legendR: number
+}
+
+function stampGeometry(): StampGeometry {
+  const cx = STAMP_SIZE / 2
+  const cy = STAMP_SIZE / 2
+  const outerWidth = STAMP_SIZE * 0.026
+  const outerR = STAMP_SIZE / 2 - outerWidth / 2 - STAMP_SIZE * 0.028
+  const twinWidth = STAMP_SIZE * 0.0065
+  const twinR = outerR - outerWidth * 0.78
+  const innerWidth = STAMP_SIZE * 0.007
+  const innerR = outerR * 0.76
+  const legendR = (twinR - twinWidth + innerR + innerWidth) / 2
+  return { cx, cy, outerR, outerWidth, twinR, twinWidth, innerR, innerWidth, legendR }
 }
 
 export function stampInputFromLeaseForm(form: LeaseFormState): LandlordStampInput {
@@ -176,159 +168,190 @@ function ink(alpha: number): string {
   return `rgba(${INK.r}, ${INK.g}, ${INK.b}, ${alpha})`
 }
 
-function strokeWobblyCircle(
-  ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  radius: number,
-  lineWidth: number,
-  rnd: () => number,
-  alpha: number,
-): void {
-  ctx.save()
-  ctx.strokeStyle = ink(alpha)
-  ctx.lineWidth = lineWidth
-  ctx.lineJoin = 'round'
-  ctx.lineCap = 'round'
-  ctx.beginPath()
-  const steps = 120
-  for (let i = 0; i <= steps; i += 1) {
-    const t = (i / steps) * Math.PI * 2
-    const jitter = 1 + (rnd() - 0.5) * 0.018
-    const r = radius * jitter
-    const x = cx + Math.cos(t) * r
-    const y = cy + Math.sin(t) * r
-    if (i === 0) ctx.moveTo(x, y)
-    else ctx.lineTo(x, y)
-  }
-  ctx.closePath()
-  ctx.globalAlpha = alpha
-  ctx.stroke()
-  ctx.globalAlpha = 1
-
-  ctx.strokeStyle = ink(alpha * 0.35)
-  ctx.lineWidth = lineWidth * 1.35
-  ctx.beginPath()
-  for (let i = 0; i <= steps; i += 1) {
-    const t = (i / steps) * Math.PI * 2
-    const jitter = 1 + (rnd() - 0.5) * 0.022
-    const r = radius * jitter
-    const x = cx + Math.cos(t) * r + (rnd() - 0.5) * 1.2
-    const y = cy + Math.sin(t) * r + (rnd() - 0.5) * 1.2
-    if (i === 0) ctx.moveTo(x, y)
-    else ctx.lineTo(x, y)
-  }
-  ctx.closePath()
-  ctx.stroke()
-  ctx.restore()
+function drawRings(ctx: CanvasRenderingContext2D, geometry: StampGeometry): void {
+  strokeCircle(ctx, geometry, geometry.outerR, geometry.outerWidth, 0.96)
+  strokeCircle(ctx, geometry, geometry.outerR, geometry.outerWidth + 3, 0.16)
+  strokeCircle(ctx, geometry, geometry.twinR, geometry.twinWidth, 0.92)
+  strokeCircle(ctx, geometry, geometry.innerR, geometry.innerWidth, 0.92)
 }
 
-/** Текст организационно-правовой формы равномерно по всей окружности. */
-function drawCircleLegend(
+function strokeCircle(
+  ctx: CanvasRenderingContext2D,
+  geometry: StampGeometry,
+  radius: number,
+  lineWidth: number,
+  alpha: number,
+): void {
+  ctx.beginPath()
+  ctx.arc(geometry.cx, geometry.cy, radius, 0, Math.PI * 2)
+  ctx.strokeStyle = ink(alpha)
+  ctx.lineWidth = lineWidth
+  ctx.stroke()
+}
+
+function drawSeparatorStars(ctx: CanvasRenderingContext2D, geometry: StampGeometry): void {
+  const size = STAMP_SIZE * 0.02
+  for (const angle of [Math.PI, 0]) {
+    drawStar(
+      ctx,
+      geometry.cx + Math.cos(angle) * geometry.legendR,
+      geometry.cy + Math.sin(angle) * geometry.legendR,
+      size,
+      size * 0.42,
+    )
+  }
+}
+
+function drawStar(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  outer: number,
+  inner: number,
+): void {
+  ctx.beginPath()
+  for (let point = 0; point < 10; point += 1) {
+    const radius = point % 2 === 0 ? outer : inner
+    const angle = -Math.PI / 2 + (point * Math.PI) / 5
+    const px = x + Math.cos(angle) * radius
+    const py = y + Math.sin(angle) * radius
+    if (point === 0) ctx.moveTo(px, py)
+    else ctx.lineTo(px, py)
+  }
+  ctx.closePath()
+  ctx.fillStyle = ink(0.94)
+  ctx.fill()
+}
+
+/** over — буквы ногами к центру (верхняя дуга). under — город читается прямо. */
+function drawArcText(
   ctx: CanvasRenderingContext2D,
   text: string,
-  cx: number,
-  cy: number,
-  radius: number,
-  rnd: () => number,
+  geometry: StampGeometry,
+  side: 'over' | 'under',
+  maxSpan: number,
 ): void {
   const value = asTrimmedString(text).toUpperCase()
   if (!value) return
 
-  // Разделители ★ между повтором, если строка короткая для полного круга
-  let legend = value
+  const chars = [...value]
+  const fontSize = fitArcFont(ctx, chars, geometry.legendR, maxSpan)
   ctx.save()
-  ctx.font = 'bold 20px "Times New Roman", "Liberation Serif", serif'
-  const minCircleLen = radius * Math.PI * 1.55
-  while (ctx.measureText(legend).width < minCircleLen) {
-    legend = `${legend}  •  ${value}`
-    if (legend.length > 180) break
-  }
+  ctx.font = `bold ${fontSize}px ${STAMP_FONT}`
+  ctx.fillStyle = ink(0.96)
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
 
-  const chars = legend.split('')
-  const totalWidth = chars.reduce((sum, ch) => sum + ctx.measureText(ch).width, 0)
-  const angleSpan = Math.min(Math.PI * 2 * 0.98, totalWidth / radius)
-  let angle = -Math.PI / 2 - angleSpan / 2
+  const widths = chars.map((char) => ctx.measureText(char).width)
+  const textWidth = widths.reduce((sum, width) => sum + width, 0)
+  const naturalSpan = textWidth / geometry.legendR
+  const span = Math.min(maxSpan, Math.max(naturalSpan * 1.04, naturalSpan))
+  const gap = chars.length > 1 ? (span * geometry.legendR - textWidth) / chars.length : 0
+  const center = side === 'over' ? -Math.PI / 2 : Math.PI / 2
+  const direction = side === 'over' ? 1 : -1
+  let angle = center - (direction * span) / 2
 
-  ctx.fillStyle = ink(0.88)
-  for (const ch of chars) {
-    const w = ctx.measureText(ch).width
-    const charAngle = (w * (0.98 + rnd() * 0.05)) / radius
-    const mid = angle + charAngle / 2
-    const localR = radius * (1 + (rnd() - 0.5) * 0.01)
+  chars.forEach((char, index) => {
+    const step = ((widths[index] ?? 0) + gap) / geometry.legendR
+    const mid = angle + (direction * step) / 2
     ctx.save()
-    ctx.translate(cx + Math.cos(mid) * localR, cy + Math.sin(mid) * localR)
-    ctx.rotate(mid + Math.PI / 2 + (rnd() - 0.5) * 0.03)
-    ctx.globalAlpha = 0.72 + rnd() * 0.28
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.fillText(ch, (rnd() - 0.5) * 0.6, (rnd() - 0.5) * 0.6)
+    ctx.translate(
+      geometry.cx + Math.cos(mid) * geometry.legendR,
+      geometry.cy + Math.sin(mid) * geometry.legendR,
+    )
+    ctx.rotate(side === 'over' ? mid + Math.PI / 2 : mid - Math.PI / 2)
+    ctx.fillText(char, 0, 0)
     ctx.restore()
-    angle += charAngle
-  }
+    angle += direction * step
+  })
   ctx.restore()
+}
+
+function fitArcFont(
+  ctx: CanvasRenderingContext2D,
+  chars: string[],
+  radius: number,
+  maxSpan: number,
+): number {
+  const maxSize = Math.round(STAMP_SIZE * 0.046)
+  const minSize = Math.round(STAMP_SIZE * 0.02)
+  let size = maxSize
+  while (size > minSize) {
+    ctx.font = `bold ${size}px ${STAMP_FONT}`
+    const width = chars.reduce((sum, char) => sum + ctx.measureText(char).width, 0)
+    if (width <= radius * maxSpan * 0.96) return size
+    size -= 1
+  }
+  return minSize
 }
 
 function drawCenterBlock(
   ctx: CanvasRenderingContext2D,
   prepared: { centerName: string; ogrn: string; inn: string },
-  cx: number,
-  cy: number,
-  innerR: number,
-  rnd: () => number,
+  geometry: StampGeometry,
 ): void {
+  const maxWidth = geometry.innerR * 1.62
+  const title = prepared.centerName ? `«${prepared.centerName}»` : ''
+  const nameSize = fitCenterFont(ctx, title, maxWidth)
+  const metaSize = Math.round(STAMP_SIZE * 0.03)
+  const nameLines = wrapCenterName(ctx, title, maxWidth, nameSize)
+  const lineHeight = nameSize * 1.05
+  const metaLines = [prepared.inn, prepared.ogrn].filter(Boolean)
+  const nameBlock = (nameLines.length - 1) * lineHeight
+  const metaBlock = metaLines.length * metaSize * 1.25
+  const block = nameBlock + (metaLines.length > 0 ? metaSize * 0.7 + metaBlock : 0)
+  let y = geometry.cy - block / 2
+
   ctx.save()
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  const maxWidth = innerR * 1.7
-
-  // ОГРН сверху
-  if (prepared.ogrn) {
-    ctx.font = '20px "Times New Roman", "Liberation Serif", serif'
-    ctx.fillStyle = ink(0.82 + rnd() * 0.15)
-    ctx.globalAlpha = 0.9
-    ctx.fillText(prepared.ogrn, cx, cy - 52, maxWidth)
+  ctx.fillStyle = ink(0.96)
+  ctx.font = `bold ${nameSize}px ${STAMP_FONT}`
+  for (const line of nameLines) {
+    ctx.fillText(line, geometry.cx, y, maxWidth)
+    y += lineHeight
   }
 
-  // Название компании по центру (с переносом при необходимости)
-  const nameLines = wrapCenterName(ctx, prepared.centerName, maxWidth)
-  ctx.font = 'bold 26px "Times New Roman", "Liberation Serif", serif'
-  ctx.fillStyle = ink(0.9)
-  const nameBlockHeight = (nameLines.length - 1) * 28
-  const nameStart = cy - nameBlockHeight / 2
-  nameLines.forEach((line, index) => {
-    ctx.globalAlpha = 0.88 + rnd() * 0.12
-    ctx.fillText(line, cx + (rnd() - 0.5) * 1.5, nameStart + index * 28, maxWidth)
-  })
-
-  // ИНН снизу
-  if (prepared.inn) {
-    ctx.font = '20px "Times New Roman", "Liberation Serif", serif'
-    ctx.fillStyle = ink(0.82 + rnd() * 0.15)
-    ctx.globalAlpha = 0.9
-    ctx.fillText(prepared.inn, cx, cy + 52, maxWidth)
+  if (metaLines.length > 0) y += metaSize * 0.35
+  ctx.font = `${metaSize}px ${STAMP_FONT}`
+  for (const line of metaLines) {
+    ctx.fillText(line, geometry.cx, y, maxWidth)
+    y += metaSize * 1.25
   }
-
   ctx.restore()
+}
+
+function fitCenterFont(ctx: CanvasRenderingContext2D, name: string, maxWidth: number): number {
+  const maxSize = Math.round(STAMP_SIZE * 0.068)
+  const minSize = Math.round(STAMP_SIZE * 0.03)
+  let size = maxSize
+  while (size > minSize) {
+    const lines = wrapCenterName(ctx, name, maxWidth, size)
+    ctx.font = `bold ${size}px ${STAMP_FONT}`
+    const fits = lines.every((line) => ctx.measureText(line).width <= maxWidth)
+    if (fits && lines.length <= 3) return size
+    size -= 2
+  }
+  return minSize
 }
 
 function wrapCenterName(
   ctx: CanvasRenderingContext2D,
   name: string,
   maxWidth: number,
+  fontSize: number,
 ): string[] {
-  ctx.font = 'bold 26px "Times New Roman", "Liberation Serif", serif'
+  ctx.font = `bold ${fontSize}px ${STAMP_FONT}`
   const words = asTrimmedString(name).split(/\s+/).filter(Boolean)
   if (words.length === 0) return ['']
 
   const lines: string[] = []
   let current = words[0] ?? ''
-  for (let i = 1; i < words.length; i += 1) {
-    const word = words[i] ?? ''
+  for (let index = 1; index < words.length; index += 1) {
+    const word = words[index] ?? ''
     const trial = `${current} ${word}`
-    if (ctx.measureText(trial).width <= maxWidth) {
-      current = trial
-    } else {
+    if (ctx.measureText(trial).width <= maxWidth) current = trial
+    else {
       lines.push(current)
       current = word
     }
@@ -342,35 +365,23 @@ function applyInkTexture(ctx: CanvasRenderingContext2D, rnd: () => number): void
   const image = ctx.getImageData(0, 0, width, height)
   const data = image.data
 
-  for (let i = 0; i < data.length; i += 4) {
-    const a = data[i + 3] ?? 0
-    if (a < 8) continue
-    const noise = 0.75 + rnd() * 0.45
-    const hole = rnd() < 0.012 ? 0.15 + rnd() * 0.35 : 1
-    data[i] = INK.r
-    data[i + 1] = INK.g
-    data[i + 2] = INK.b
-    data[i + 3] = Math.max(0, Math.min(255, a * noise * hole))
+  for (let index = 0; index < data.length; index += 4) {
+    const alpha = data[index + 3] ?? 0
+    if (alpha < 8) continue
+    const noise = 0.94 + rnd() * 0.06
+    const hole = rnd() < 0.001 ? 0.62 : 1
+    const drift = (rnd() - 0.5) * 5
+    data[index] = clampChannel(INK.r + drift)
+    data[index + 1] = clampChannel(INK.g + drift * 0.4)
+    data[index + 2] = clampChannel(INK.b + drift * 0.2)
+    data[index + 3] = Math.max(0, Math.min(255, alpha * noise * hole))
   }
 
   ctx.putImageData(image, 0, 0)
+}
 
-  ctx.save()
-  for (let i = 0; i < 18; i += 1) {
-    const angle = rnd() * Math.PI * 2
-    const dist = width * (0.28 + rnd() * 0.18)
-    const x = width / 2 + Math.cos(angle) * dist
-    const y = height / 2 + Math.sin(angle) * dist
-    const radius = 4 + rnd() * 14
-    const gradient = ctx.createRadialGradient(x, y, 0, x, y, radius)
-    gradient.addColorStop(0, ink(0.12 + rnd() * 0.12))
-    gradient.addColorStop(1, ink(0))
-    ctx.fillStyle = gradient
-    ctx.beginPath()
-    ctx.arc(x, y, radius, 0, Math.PI * 2)
-    ctx.fill()
-  }
-  ctx.restore()
+function clampChannel(value: number): number {
+  return Math.max(0, Math.min(255, Math.round(value)))
 }
 
 function hashSeed(value: string): number {

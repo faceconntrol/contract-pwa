@@ -13,7 +13,7 @@ import {
 } from './lib/landlord-history'
 import { toGenitiveFullName } from '@/features/shared/lib/name'
 import { normalizePlate, plateForFilename } from '@/features/shared/lib/plate'
-import { fileToStampDataUrl } from '@/features/shared/lib/stamp-image'
+import { fileToStampDataUrl, normalizeStampDataUrl } from '@/features/shared/lib/stamp-image'
 import { asTrimmedString } from '@/features/shared/lib/string'
 import { TENANT } from '@/features/shared/constants/tenant'
 import EngineTypeInput from '@/features/shared/ui/EngineTypeInput.vue'
@@ -73,6 +73,15 @@ onMounted(() => {
     }
     if (form.landlordType !== 'fl' && form.landlordType !== 'ul') {
       form.landlordType = 'fl'
+    }
+    const existingStamp = asTrimmedString(form.landlordStampDataUrl)
+    if (existingStamp) {
+      try {
+        form.landlordStampDataUrl = await normalizeStampDataUrl(existingStamp)
+      } catch {
+        // Битый файл не должен блокировать форму: в документ уйдёт исходная картинка.
+        form.landlordStampDataUrl = existingStamp
+      }
     }
     applyDateDefaults()
     await refreshLandlordHistory()
