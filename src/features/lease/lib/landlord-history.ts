@@ -33,6 +33,34 @@ function entryLabel(entry: Omit<LandlordHistoryEntry, 'id' | 'label' | 'savedAt'
   return asTrimmedString(entry.landlordFullName) || 'ФЛ'
 }
 
+/** Ключ сортировки: для ФЛ — фамилия, для ЮЛ — фамилия руководителя, иначе название. */
+export function landlordHistorySortKey(entry: LandlordHistoryEntry): string {
+  if (entry.landlordType === 'ul') {
+    const director =
+      asTrimmedString(entry.directorNameNominative) || asTrimmedString(entry.directorName)
+    const surname = director.split(/\s+/)[0]
+    if (surname) return surname
+    return asTrimmedString(entry.companyName)
+  }
+  return asTrimmedString(entry.landlordFullName).split(/\s+/)[0] ?? ''
+}
+
+function compareBySurname(a: LandlordHistoryEntry, b: LandlordHistoryEntry): number {
+  return landlordHistorySortKey(a).localeCompare(landlordHistorySortKey(b), 'ru', {
+    sensitivity: 'base',
+  })
+}
+
+export function splitLandlordHistory(entries: LandlordHistoryEntry[]): {
+  fl: LandlordHistoryEntry[]
+  ul: LandlordHistoryEntry[]
+} {
+  return {
+    fl: entries.filter((entry) => entry.landlordType === 'fl').sort(compareBySurname),
+    ul: entries.filter((entry) => entry.landlordType === 'ul').sort(compareBySurname),
+  }
+}
+
 function isSameLandlord(a: LandlordHistoryEntry, b: LandlordHistoryEntry): boolean {
   if (a.landlordType !== b.landlordType) return false
   if (a.landlordType === 'ul') {

@@ -8,6 +8,7 @@ import {
   applyLandlordHistoryToForm,
   loadLandlordHistory,
   rememberLandlordFromForm,
+  splitLandlordHistory,
   type LandlordHistoryEntry,
 } from './lib/landlord-history'
 import { toGenitiveFullName } from '@/features/shared/lib/name'
@@ -43,6 +44,7 @@ const selectedHistoryId = ref('')
 /** Предыдущая дата договора — чтобы синхронизировать «срок с», пока пользователь не задал свою. */
 let lastSyncedContractDate = ''
 
+const landlordHistoryGroups = computed(() => splitLandlordHistory(landlordHistory.value))
 const contractNumber = computed(() => normalizePlate(form.plate))
 const stampPreviewUrl = computed(() => resolveLandlordStampDataUrl(form))
 const hasCustomStamp = computed(() => Boolean(asTrimmedString(form.landlordStampDataUrl)))
@@ -242,9 +244,16 @@ async function clearForm(): Promise<void> {
         Ранее использованные
         <select v-model="selectedHistoryId" @change="applyHistoryEntry">
           <option value="">— выбрать арендодателя —</option>
-          <option v-for="entry in landlordHistory" :key="entry.id" :value="entry.id">
-            {{ entry.label }}
-          </option>
+          <optgroup v-if="landlordHistoryGroups.fl.length > 0" label="Физлица">
+            <option v-for="entry in landlordHistoryGroups.fl" :key="entry.id" :value="entry.id">
+              {{ entry.label }}
+            </option>
+          </optgroup>
+          <optgroup v-if="landlordHistoryGroups.ul.length > 0" label="Юрлица">
+            <option v-for="entry in landlordHistoryGroups.ul" :key="entry.id" :value="entry.id">
+              {{ entry.label }}
+            </option>
+          </optgroup>
         </select>
         <span class="hint">Подставит ФИО/реквизиты из прошлого договора</span>
       </label>
