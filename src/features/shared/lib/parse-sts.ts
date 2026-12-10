@@ -112,8 +112,7 @@ export function parseStsText(raw: string): StsFields {
   fields.engineType = findEngineType(text)
   fields.seats = findSeats(text)
 
-  const make = cleanToken(valueAfter(lines, /^марка(?:\s|$)/i))
-  const model = cleanToken(valueAfter(lines, /^модель(?:\s|$)/i))
+  const { make, model } = readMakeAndModel(lines)
   fields.makeModel = mapMakeModel(make, model)
 
   const numbers = findDocumentNumbers(text)
@@ -131,9 +130,10 @@ export function parseStsText(raw: string): StsFields {
 }
 
 function findPlate(text: string): string {
+  // В буквенных местах OCR часто читает «О» как ноль: М3720Е178.
   const match = text
     .toUpperCase()
-    .match(/[A-ZА-Я]\s*\d{3}\s*[A-ZА-Я]{2}\s*\d{2,3}/)
+    .match(/[A-ZА-Я0]\s*\d{3}\s*[A-ZА-Я0]{2}\s*\d{2,3}/)
   if (!match) return ''
   return normalizePlateToken(match[0])
 }
@@ -142,26 +142,20 @@ function normalizePlateToken(raw: string): string {
   const compact = raw.toUpperCase().replace(/[^0-9A-ZА-Я]/g, '')
   const mapped = [...compact].map((char) => LATIN_TO_CYR[char] ?? char).join('')
   const match = mapped.match(
-    new RegExp(`^([${PLATE_LETTERS}])(\\d{3})([${PLATE_LETTERS}]{2})(\\d{2,3})$`),
+    new RegExp(`^([${PLATE_LETTERS}0])(\\d{3})([${PLATE_LETTERS}0]{2})(\\d{2,3})$`),
   )
   if (!match) return ''
-  return `${match[1]}${match[2]}${match[3]} ${match[4]}`
+  const letter = (value: string) => value.replaceAll('0', 'О')
+  return `${letter(match[1] ?? '')}${match[2] ?? ''}${letter(match[3] ?? '')} ${match[4] ?? ''}`
 }
 
 function findVin(text: string): string {
   const lines = text.split(/\r?\n/)
   const labeledIndex = lines.findIndex((line) => /vin|идентификационн/i.test(line))
-  if (labeledIndex >= 0) {
-    const window = lines.slice(labeledIndex, labeledIndex + 2).join(' ')
-    const labeled = vinInFragment(window.replace(/\bvin\b/gi, ' '))
-    if (labeled) return labeled
-  }
-
-  for (const line of lines) {
-    const found = vinInFragment(line)
-    if (found) return found
-  }
-  return ''
+  // VIN берём только рядом с подписью. Иначе «ОТСУТСТВУЕТ» и шум склеиваются в чужой номер.
+  if (labeledIndex < 0) return ''
+  const window = lines.slice(labeledIndex, labeledIndex + 3).join(' ')
+  return vinInFragment(window.replace(/\bvin\b/gi, ' '))
 }
 
 /** Ищем VIN только в коротком фрагменте, чтобы номер не склеивался с ГРЗ. */
@@ -216,6 +210,32 @@ function findSeats(text: string): string {
   return String(seats)
 }
 
+function readMakeAndModel(lines: string[]): { make: string; model: string } {
+  const model = usefulToken(cleanToken(valueAfter(lines, /^модель(?:\s|$)/i)))
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index] ?? ''
+    if (!/^марка(?:\s|,|$)/i.test(line)) continue
+    let rest = line.replace(/^марка\s*(?:,\s*модель)?/i, '').replace(/^[\s:.\-–]+/, '').trim()
+    if (!rest || isLabelLine(rest)) {
+      const next = lines[index + 1] ?? ''
+      rest = next && !isLabelLine(next) ? next : ''
+    }
+    const make = usefulToken(cleanToken(rest))
+    if (model && model !== make) return { make, model }
+    return { make, model: '' }
+  }
+  return { make: '', model }
+}
+
+/** Старый бланк пишет «Марка, модель» в одной строке, подписи вроде «двигателя» — не название. */
+function usefulToken(value: string): string {
+  if (!value) return ''
+  if (/вигател|категор|прицеп|регистрац|идентиф|паспорт|шасси|кузов|выпуск|мощност|масса|экологич|собственник|пункт|пуикт|улиц|област|республик/i.test(value)) {
+    return ''
+  }
+  return value
+}
+
 function mapMakeModel(make: string, model: string): string {
   const blob = `${make} ${model}`.toUpperCase()
   if (!asCompact(blob)) return ''
@@ -243,7 +263,7 @@ interface DocumentNumber {
 function findDocumentNumbers(text: string): DocumentNumber[] {
   const found: DocumentNumber[] = []
   const digitPattern = /(?<!\d)(\d{2})\s*(\d{2})\s*(?:№|N|NO|#)?\s*(\d{6})(?!\d)/gi
-  const seriesPattern = /(?<!\d)(\d{2})\s*([A-ZА-Я]{2})\s*(\d{6})(?!\d)/gi
+  const seriesPattern = /(?<!\d)(\d{2})\s*([A-ZА-Я]{2})\s*(?:№|N|NO|#)?\s*(\d{6})(?!\d)/gi
   for (const match of text.matchAll(digitPattern)) {
     found.push({
       value: `${match[1]} ${match[2]} ${match[3]}`,

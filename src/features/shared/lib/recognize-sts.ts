@@ -39,7 +39,8 @@ async function createStsWorker(): Promise<Worker> {
     gzip: true,
   })
   await worker.setParameters({
-    tessedit_pageseg_mode: PSM.AUTO,
+    // AUTO на бланке с защитным фоном оставляет одну строку. Блок читает госномер и цвет.
+    tessedit_pageseg_mode: PSM.SINGLE_BLOCK,
     preserve_interword_spaces: '1',
   })
   return worker

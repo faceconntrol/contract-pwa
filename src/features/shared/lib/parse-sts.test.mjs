@@ -41,11 +41,34 @@ assert.equal(labeled.ownerName, 'Иванова Анна Петровна')
 assert.match(labeled.ownerAddress, /Москва/)
 assert.equal(labeled.seats, '4')
 
-const latin = parseStsText('A123BC77\nWBAJB0C50JB123456\nМарка\nBMW\nМодель\n530')
+const latin = parseStsText('A123BC77\nVIN\nWBAJB0C50JB123456\nМарка\nBMW\nМодель\n530')
 assert.equal(latin.plate, 'А123ВС 77')
 assert.equal(latin.vin, 'WBAJB0C50JB123456')
 assert.equal(latin.makeModel, 'BMW 5-series')
 assert.equal(parseStsText('дизельный').engineType, 'дизель')
 assert.equal(parseStsText('гибридный бензиновый').engineType, 'гибрид')
+
+const oldForm = parseStsText(`
+Регистрационный знак М3720Е178
+Идентификационный номер (VIN)
+XTH31100011023624
+Марка, модель ГАЗ 3110
+Год выпуска ТС 2001
+Цвет СНЕЖНО-БЕЛЫЙ
+Паспорт ТС серия 52КА № 902367
+78 21 № 549858
+Шасси № HLAC0N0TCY1CTEBYE
+`)
+assert.equal(oldForm.plate, 'М372ОЕ 178')
+assert.equal(oldForm.vin, 'XTH31100011023624')
+assert.equal(oldForm.makeModel, 'Газ 3110')
+assert.equal(oldForm.year, '2001')
+assert.equal(oldForm.color, 'Белый')
+assert.equal(oldForm.sts, '78 21 549858')
+assert.equal(oldForm.pts, '52 КА 902367')
+
+const noise = parseStsText('Шасси №\nHLAC0N0TCY1CTEBYE\nМодель двигателя')
+assert.equal(noise.vin, '')
+assert.equal(noise.makeModel, '')
 
 console.log('parse-sts tests: ok')
