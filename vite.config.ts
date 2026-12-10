@@ -85,7 +85,8 @@ export default defineConfig({
       },
       workbox: {
         // Весь dist в precache — PDF/DOCX-чанки тоже доступны офлайн
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2,webmanifest}'],
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2,webmanifest,gz}'],
+        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         navigateFallback: 'index.html',
         navigateFallbackAllowlist: [/./],
         cleanupOutdatedCaches: true,

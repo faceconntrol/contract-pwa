@@ -15,6 +15,7 @@
     "html2pdf.js": "^0.14.0",
     "jspdf": "^4.2.1",
     "petrovich": "^0.2.1",
+    "tesseract.js": "^5.1.1",
     "vue": "^3.5.44",
     "vue-router": "^5.4.0"
   },

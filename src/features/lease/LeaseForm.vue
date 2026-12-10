@@ -17,6 +17,8 @@ import { fileToStampDataUrl } from '@/features/shared/lib/stamp-image'
 import { asTrimmedString } from '@/features/shared/lib/string'
 import { TENANT } from '@/features/shared/constants/tenant'
 import VehicleMakeModelInput from '@/features/shared/ui/VehicleMakeModelInput.vue'
+import StsScanButton from '@/features/shared/ui/StsScanButton.vue'
+import type { StsFields } from '@/features/shared/lib/parse-sts'
 import { resolveLandlordStampDataUrl, toLeaseDocumentModel } from './export/lease-model'
 import {
   createEmptyLeaseForm,
@@ -116,6 +118,25 @@ function setLandlordType(type: LandlordType): void {
 
 function fieldError(key: string): string | undefined {
   return errors.value[key]
+}
+
+function applySts(fields: StsFields): void {
+  if (fields.plate) form.plate = normalizePlate(fields.plate)
+  if (fields.vin) form.vin = fields.vin
+  if (fields.makeModel) form.vehicleMakeModel = fields.makeModel
+  if (fields.year) form.year = fields.year
+  if (fields.color) form.color = fields.color
+  if (fields.engineType) form.engineType = fields.engineType
+  if (fields.sts) form.sts = fields.sts
+  if (fields.pts) form.pts = fields.pts
+  if (form.landlordType === 'fl') {
+    if (!asTrimmedString(form.landlordFullName) && fields.ownerName) {
+      form.landlordFullName = fields.ownerName
+    }
+    if (!asTrimmedString(form.landlordAddress) && fields.ownerAddress) {
+      form.landlordAddress = fields.ownerAddress
+    }
+  }
 }
 
 function applyHistoryEntry(): void {
@@ -362,6 +383,7 @@ async function clearForm(): Promise<void> {
 
     <section class="card">
       <h2>Транспортное средство</h2>
+      <StsScanButton @recognized="applySts" />
       <div class="grid">
         <label class="wide">
           Марка и модель
