@@ -4,8 +4,25 @@
  */
 import assert from 'node:assert/strict'
 
+function hasCompany(entry) {
+  return Boolean((entry.companyName || '').trim() || (entry.companyInn || '').trim())
+}
+
+function hasPerson(entry) {
+  return Boolean((entry.landlordFullName || '').trim())
+}
+
+function kind(entry) {
+  const company = hasCompany(entry)
+  const person = hasPerson(entry)
+  if (company && !person) return 'ul'
+  if (person && !company) return 'fl'
+  if (entry.landlordType === 'ul' || entry.landlordType === 'fl') return entry.landlordType
+  return company ? 'ul' : 'fl'
+}
+
 function sortKey(entry) {
-  if (entry.landlordType === 'ul') {
+  if (kind(entry) === 'ul') {
     const director = (entry.directorNameNominative || entry.directorName || '').trim()
     const surname = director.split(/\s+/)[0]
     if (surname) return surname
@@ -17,8 +34,8 @@ function sortKey(entry) {
 function split(entries) {
   const bySurname = (a, b) => sortKey(a).localeCompare(sortKey(b), 'ru', { sensitivity: 'base' })
   return {
-    fl: entries.filter((entry) => entry.landlordType === 'fl').sort(bySurname),
-    ul: entries.filter((entry) => entry.landlordType === 'ul').sort(bySurname),
+    fl: entries.filter((entry) => kind(entry) === 'fl').sort(bySurname),
+    ul: entries.filter((entry) => kind(entry) === 'ul').sort(bySurname),
   }
 }
 
@@ -37,5 +54,31 @@ assert.deepEqual(
   groups.ul.map((entry) => entry.directorNameNominative),
   ['Борисов Иван', 'Яковлев Пётр'],
 )
+
+const mistyped = split([
+  {
+    landlordType: 'fl',
+    landlordFullName: '',
+    companyName: 'ООО Ромашка',
+    companyInn: '7701234567',
+  },
+  {
+    landlordType: 'ul',
+    landlordFullName: 'Кузнецова Анна Сергеевна',
+    companyName: '',
+    companyInn: '',
+  },
+])
+
+assert.deepEqual(
+  mistyped.fl.map((entry) => entry.landlordFullName),
+  ['Кузнецова Анна Сергеевна'],
+)
+assert.deepEqual(
+  mistyped.ul.map((entry) => entry.companyName),
+  ['ООО Ромашка'],
+)
+assert.equal(mistyped.fl.some((entry) => entry.companyName), false)
+assert.equal(mistyped.ul.some((entry) => entry.landlordFullName), false)
 
 console.log('landlord-history sort tests: ok')

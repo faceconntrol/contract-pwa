@@ -232,10 +232,10 @@ function normalizeColor(value: string): string {
 
 function findEngineType(text: string): string {
   const lower = text.toLocaleLowerCase('ru')
-  if (lower.includes('гибрид')) return enginePreset('ГИБРИД')
-  if (lower.includes('дизел')) return enginePreset('ДИЗЕЛЬ')
-  if (lower.includes('бензин')) return enginePreset('БЕНЗИН')
-  if (lower.includes('электр')) return 'ЭЛЕКТРИЧЕСКИЙ'
+  if (lower.includes('гибрид')) return enginePreset('Гибрид')
+  if (lower.includes('дизел')) return enginePreset('Дизель')
+  if (lower.includes('бензин')) return enginePreset('Бензин')
+  if (lower.includes('электр')) return 'Электрический'
   return ''
 }
 

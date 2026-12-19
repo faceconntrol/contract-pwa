@@ -24,7 +24,11 @@ function shouldSkip(relPath) {
   if (parts.some((p) => ignoreDirs.has(p))) return true
   if (relPath === '.DS_Store' || relPath.endsWith('/.DS_Store')) return true
   if (relPath.endsWith('.local')) return true
-  if (relPath.startsWith('.env') && relPath !== '.env.example') return true
+  if (parts.includes('services')) return true
+  if (relPath.endsWith('recognize-sts-remote.ts')) return true
+  if (relPath.endsWith('map-sts-remote.ts') || relPath.endsWith('map-sts-remote.test.mjs')) return true
+  const base = parts[parts.length - 1] ?? ''
+  if (base === '.env' || (base.startsWith('.env.') && base !== '.env.example')) return true
   return false
 }
 

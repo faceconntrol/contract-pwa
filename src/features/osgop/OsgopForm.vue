@@ -9,8 +9,6 @@ import { downloadBlob } from '@/features/shared/lib/download'
 import { formatFileDate, todayIso } from '@/features/shared/lib/dates'
 import { normalizePlate } from '@/features/shared/lib/plate'
 import VehicleMakeModelInput from '@/features/shared/ui/VehicleMakeModelInput.vue'
-import StsScanButton from '@/features/shared/ui/StsScanButton.vue'
-import type { StsFields } from '@/features/shared/lib/parse-sts'
 import { toOsgopDocumentModel } from './export/osgop-model'
 import {
   createEmptyOsgopForm,
@@ -123,16 +121,6 @@ function vehiclesOf(group: OsgopVehicleGroup): OsgopVehicleRow[] {
   return group === 'include' ? form.includeVehicles : form.excludeVehicles
 }
 
-function applyStsToRow(row: OsgopVehicleRow, fields: StsFields): void {
-  if (fields.makeModel) row.makeModel = fields.makeModel
-  if (fields.plate) row.plate = normalizePlate(fields.plate)
-  if (fields.year) row.year = fields.year
-  if (fields.seats) {
-    row.seats = fields.seats
-    if (!row.capacity) row.capacity = fields.seats
-  }
-}
-
 function addVehicle(group: OsgopVehicleGroup): void {
   vehiclesOf(group).push(createVehicleRow())
 }
@@ -228,9 +216,6 @@ async function clearForm(): Promise<void> {
             Свой вид перевозок
             <input v-model="row.customTransportType" type="text" />
           </label>
-          <div class="wide">
-            <StsScanButton @recognized="applyStsToRow(row, $event)" />
-          </div>
           <label class="wide">
             Марка и модель
             <VehicleMakeModelInput v-model="row.makeModel" />
@@ -301,9 +286,6 @@ async function clearForm(): Promise<void> {
             Свой вид перевозок
             <input v-model="row.customTransportType" type="text" />
           </label>
-          <div class="wide">
-            <StsScanButton @recognized="applyStsToRow(row, $event)" />
-          </div>
           <label class="wide">
             Марка и модель
             <VehicleMakeModelInput v-model="row.makeModel" />

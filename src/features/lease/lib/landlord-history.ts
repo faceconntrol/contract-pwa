@@ -24,8 +24,61 @@ export interface LandlordHistoryEntry {
   directorBasis: string
 }
 
-function entryLabel(entry: Omit<LandlordHistoryEntry, 'id' | 'label' | 'savedAt'>): string {
-  if (entry.landlordType === 'ul') {
+function withoutCompanyFields(
+  entry: Omit<LandlordHistoryEntry, 'id' | 'label' | 'savedAt'>,
+): Omit<LandlordHistoryEntry, 'id' | 'label' | 'savedAt'> {
+  return {
+    ...entry,
+    companyName: '',
+    companyInn: '',
+    companyOgrn: '',
+    companyKpp: '',
+    companyAddress: '',
+    directorPosition: '',
+    directorName: '',
+    directorNameNominative: '',
+    directorBasis: '',
+  }
+}
+
+function withoutPersonFields(
+  entry: Omit<LandlordHistoryEntry, 'id' | 'label' | 'savedAt'>,
+): Omit<LandlordHistoryEntry, 'id' | 'label' | 'savedAt'> {
+  return {
+    ...entry,
+    landlordFullName: '',
+    landlordBirthDate: '',
+    landlordAddress: '',
+  }
+}
+
+function hasCompanyIdentity(entry: Pick<LandlordHistoryEntry, 'companyName' | 'companyInn'>): boolean {
+  return Boolean(asTrimmedString(entry.companyName) || asTrimmedString(entry.companyInn))
+}
+
+function hasPersonIdentity(entry: Pick<LandlordHistoryEntry, 'landlordFullName'>): boolean {
+  return Boolean(asTrimmedString(entry.landlordFullName))
+}
+
+/**
+ * Тип для списка «Ранее использованные».
+ * Если в записи есть только реквизиты организации, она юрлицо, даже когда тип сохранился как ФЛ.
+ * Если есть только ФИО, это физлицо.
+ */
+export function landlordHistoryKind(entry: LandlordHistoryEntry): LandlordType {
+  const company = hasCompanyIdentity(entry)
+  const person = hasPersonIdentity(entry)
+  if (company && !person) return 'ul'
+  if (person && !company) return 'fl'
+  if (entry.landlordType === 'ul' || entry.landlordType === 'fl') return entry.landlordType
+  return company ? 'ul' : 'fl'
+}
+
+function entryLabel(
+  entry: Omit<LandlordHistoryEntry, 'id' | 'label' | 'savedAt'>,
+  kind: LandlordType,
+): string {
+  if (kind === 'ul') {
     const name = asTrimmedString(entry.companyName) || 'ЮЛ'
     const inn = asTrimmedString(entry.companyInn)
     return inn ? `${name} · ИНН ${inn}` : name
@@ -35,7 +88,7 @@ function entryLabel(entry: Omit<LandlordHistoryEntry, 'id' | 'label' | 'savedAt'
 
 /** Ключ сортировки: для ФЛ — фамилия, для ЮЛ — фамилия руководителя, иначе название. */
 export function landlordHistorySortKey(entry: LandlordHistoryEntry): string {
-  if (entry.landlordType === 'ul') {
+  if (landlordHistoryKind(entry) === 'ul') {
     const director =
       asTrimmedString(entry.directorNameNominative) || asTrimmedString(entry.directorName)
     const surname = director.split(/\s+/)[0]
@@ -56,14 +109,15 @@ export function splitLandlordHistory(entries: LandlordHistoryEntry[]): {
   ul: LandlordHistoryEntry[]
 } {
   return {
-    fl: entries.filter((entry) => entry.landlordType === 'fl').sort(compareBySurname),
-    ul: entries.filter((entry) => entry.landlordType === 'ul').sort(compareBySurname),
+    fl: entries.filter((entry) => landlordHistoryKind(entry) === 'fl').sort(compareBySurname),
+    ul: entries.filter((entry) => landlordHistoryKind(entry) === 'ul').sort(compareBySurname),
   }
 }
 
 function isSameLandlord(a: LandlordHistoryEntry, b: LandlordHistoryEntry): boolean {
-  if (a.landlordType !== b.landlordType) return false
-  if (a.landlordType === 'ul') {
+  const kind = landlordHistoryKind(a)
+  if (kind !== landlordHistoryKind(b)) return false
+  if (kind === 'ul') {
     const innA = asTrimmedString(a.companyInn)
     const innB = asTrimmedString(b.companyInn)
     if (innA && innB) return innA === innB
@@ -82,24 +136,28 @@ function normalizeEntries(parsed: unknown): LandlordHistoryEntry[] {
       (item): item is LandlordHistoryEntry =>
         Boolean(item && typeof item === 'object' && typeof (item as LandlordHistoryEntry).id === 'string'),
     )
-    .map((item) => ({
-      id: item.id,
-      label: item.label,
-      savedAt: item.savedAt,
-      landlordType: item.landlordType,
-      landlordFullName: item.landlordFullName ?? '',
-      landlordBirthDate: item.landlordBirthDate ?? '',
-      landlordAddress: item.landlordAddress ?? '',
-      companyName: item.companyName ?? '',
-      companyInn: item.companyInn ?? '',
-      companyOgrn: item.companyOgrn ?? '',
-      companyKpp: item.companyKpp ?? '',
-      companyAddress: item.companyAddress ?? '',
-      directorPosition: item.directorPosition ?? '',
-      directorName: item.directorName ?? '',
-      directorNameNominative: item.directorNameNominative ?? '',
-      directorBasis: item.directorBasis ?? '',
-    }))
+    .map((item) => {
+      const entry: LandlordHistoryEntry = {
+        id: item.id,
+        label: item.label,
+        savedAt: item.savedAt,
+        landlordType: item.landlordType,
+        landlordFullName: item.landlordFullName ?? '',
+        landlordBirthDate: item.landlordBirthDate ?? '',
+        landlordAddress: item.landlordAddress ?? '',
+        companyName: item.companyName ?? '',
+        companyInn: item.companyInn ?? '',
+        companyOgrn: item.companyOgrn ?? '',
+        companyKpp: item.companyKpp ?? '',
+        companyAddress: item.companyAddress ?? '',
+        directorPosition: item.directorPosition ?? '',
+        directorName: item.directorName ?? '',
+        directorNameNominative: item.directorNameNominative ?? '',
+        directorBasis: item.directorBasis ?? '',
+      }
+      const kind = landlordHistoryKind(entry)
+      return { ...entry, landlordType: kind, label: entryLabel(entry, kind) }
+    })
 }
 
 export async function loadLandlordHistory(): Promise<LandlordHistoryEntry[]> {
@@ -134,11 +192,14 @@ export async function rememberLandlordFromForm(
   if (form.landlordType === 'fl' && !snapshot.landlordFullName) return null
   if (form.landlordType === 'ul' && !snapshot.companyName && !snapshot.companyInn) return null
 
+  const kind = form.landlordType
+  const stored = kind === 'fl' ? withoutCompanyFields(snapshot) : withoutPersonFields(snapshot)
   const entry: LandlordHistoryEntry = {
     id: crypto.randomUUID(),
-    label: entryLabel(snapshot),
+    label: entryLabel(stored, kind),
     savedAt: new Date().toISOString(),
-    ...snapshot,
+    ...stored,
+    landlordType: kind,
   }
 
   const existing = await loadLandlordHistory()
@@ -151,7 +212,7 @@ export function applyLandlordHistoryToForm(
   form: LeaseFormState,
   entry: LandlordHistoryEntry,
 ): void {
-  form.landlordType = entry.landlordType
+  form.landlordType = landlordHistoryKind(entry)
   form.landlordFullName = entry.landlordFullName
   form.landlordBirthDate = entry.landlordBirthDate
   form.landlordAddress = entry.landlordAddress
