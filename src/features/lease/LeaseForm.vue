@@ -47,6 +47,7 @@ const selectedHistoryId = ref('')
 let lastSyncedContractDate = ''
 
 const landlordHistoryGroups = computed(() => splitLandlordHistory(landlordHistory.value))
+const visibleLandlordHistory = computed(() => landlordHistoryGroups.value[form.landlordType])
 const contractNumber = computed(() => normalizePlate(form.plate))
 const stampPreviewUrl = computed(() => resolveLandlordStampDataUrl(form))
 const hasCustomStamp = computed(() => Boolean(asTrimmedString(form.landlordStampDataUrl)))
@@ -130,9 +131,10 @@ function fieldError(key: string): string | undefined {
   return errors.value[key]
 }
 
-function historySelection(type: LandlordType): string {
-  const group = landlordHistoryGroups.value[type]
-  return group.some((entry) => entry.id === selectedHistoryId.value) ? selectedHistoryId.value : ''
+function historySelection(): string {
+  return visibleLandlordHistory.value.some((entry) => entry.id === selectedHistoryId.value)
+    ? selectedHistoryId.value
+    : ''
 }
 
 function onHistoryChange(event: Event): void {
@@ -264,27 +266,17 @@ async function clearForm(): Promise<void> {
           Юрлицо (ЮЛ)
         </button>
       </div>
-      <div v-if="landlordHistory.length > 0" class="history-list">
-        <span>Ранее использованные</span>
-        <label v-if="landlordHistoryGroups.fl.length > 0">
-          Физлица
-          <select :value="historySelection('fl')" @change="onHistoryChange">
+      <div v-if="visibleLandlordHistory.length > 0" class="history-list">
+        <label>
+          Ранее использованные
+          <select :value="historySelection()" @change="onHistoryChange">
             <option value="">— выбрать —</option>
-            <option v-for="entry in landlordHistoryGroups.fl" :key="entry.id" :value="entry.id">
+            <option v-for="entry in visibleLandlordHistory" :key="entry.id" :value="entry.id">
               {{ entry.label }}
             </option>
           </select>
         </label>
-        <label v-if="landlordHistoryGroups.ul.length > 0">
-          Юрлица
-          <select :value="historySelection('ul')" @change="onHistoryChange">
-            <option value="">— выбрать —</option>
-            <option v-for="entry in landlordHistoryGroups.ul" :key="entry.id" :value="entry.id">
-              {{ entry.label }}
-            </option>
-          </select>
-        </label>
-        <span class="hint">Подставит ФИО или реквизиты из прошлого договора</span>
+        <span class="hint">Подставит данные из прошлого договора</span>
       </div>
     </section>
 
